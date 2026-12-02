@@ -88,3 +88,42 @@ spec:
                     - passwordSecretRef
               required:
                 - parameters
+            status:
+              type: object
+              description: Observed state of the SQL instance, reported by Crossplane.
+              properties:
+                conditions:
+                  type: array
+                  description: Conditions of the SQL instance, such as Ready and Synced, set by Crossplane.
+                  items:
+                    type: object
+                    description: A condition of the SQL instance.
+                    properties:
+                      type:
+                        type: string
+                        description: Type of the condition, for example Ready or Synced.
+                      status:
+                        type: string
+                        description: Status of the condition; True, False or Unknown.
+                      reason:
+                        type: string
+                        description: Machine-readable reason for the last transition of the condition.
+                      message:
+                        type: string
+                        description: Human-readable details about the last transition of the condition.
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                        description: Time the condition last changed status.
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        description: Generation of the SQL instance the condition was set for.
+                    required:
+                      - type
+                      - status
+                      - reason
+                      - lastTransitionTime
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys:
+                    - type
