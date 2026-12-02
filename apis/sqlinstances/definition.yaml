@@ -127,3 +127,16 @@ spec:
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys:
                     - type
+      additionalPrinterColumns:
+        - name: ENGINE
+          type: string
+          jsonPath: .spec.parameters.engine
+        - name: VERSION
+          type: string
+          jsonPath: .spec.parameters.engineVersion
+        - name: REGION
+          type: string
+          jsonPath: .spec.parameters.region
+        - name: STORAGE-GB
+          type: integer
+          jsonPath: .spec.parameters.storageGB
