@@ -21,6 +21,7 @@ spec:
               properties:
                 parameters:
                   type: object
+                  description: Configuration of the SQL instance and its connectivity.
                   properties:
                     managementPolicies:
                       description: "ManagementPolicies for resources. Defaults to [\"*\"] which includes all operations (Create, Observe, Update, Delete, LateInitialize). To orphan resources on deletion, use [\"Create\", \"Observe\", \"Update\", \"LateInitialize\"]."
@@ -53,6 +54,7 @@ spec:
                       description: This SQLInstance engine version
                     storageGB:
                       type: integer
+                      description: Size of the instance's data disk, in gigabytes.
                     passwordSecretRef:
                       type: object
                       description: "A reference to the Secret object containing database password. In v2, namespace is inferred from the resource namespace if not specified."
@@ -62,8 +64,10 @@ spec:
                           description: "Optional - namespace is inferred from resource namespace in v2"
                         name:
                           type: string
+                          description: Name of the Secret that holds the database password.
                         key:
                           type: string
+                          description: Key within the Secret whose value is the database password.
                       required:
                         - name
                         - key
