@@ -85,8 +85,9 @@ This configuration was migrated to Crossplane v2 on January 21, 2026. Key change
 ### Provider Changes
 
 - **GCP Providers**: Updated to v2 with namespace-scoped managed resources
-  - provider-gcp-sql: >= v2.0.0
-  - provider-gcp-servicenetworking: >= v2.0.0
+  - provider-gcp-sql: v2
+  - provider-gcp-servicenetworking: v2
+  - Pinned to v2 because configuration-gcp-network v2.0.0 needs provider-gcp-compute v2, and all GCP providers must share one provider-family-gcp version
 - **Network Dependency**: Updated configuration-gcp-network to v2.0.0
 - **Provider API Groups**: Now use namespaced APIs (e.g., `sql.gcp.m.upbound.io/v1beta1`)
 
