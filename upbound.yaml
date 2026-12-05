@@ -7,6 +7,8 @@ spec:
   - k8s:
       version: v1.33.0
     type: k8s
+  crossplane:
+    version: '>=v2.0.0'
   dependsOn:
   - apiVersion: pkg.crossplane.io/v1
     kind: Provider
