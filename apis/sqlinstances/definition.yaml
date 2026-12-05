@@ -57,11 +57,11 @@ spec:
                       description: Size of the instance's data disk, in gigabytes.
                     passwordSecretRef:
                       type: object
-                      description: "A reference to the Secret object containing database password. In v2, namespace is inferred from the resource namespace if not specified."
+                      description: "A reference to the Secret object containing the database password. The Secret is read from the namespace of the SQLInstance."
                       properties:
                         namespace:
                           type: string
-                          description: "Optional - namespace is inferred from resource namespace in v2"
+                          description: "Ignored. The Secret is always read from the namespace of the SQLInstance, whatever this field says."
                         name:
                           type: string
                           description: Name of the Secret that holds the database password.

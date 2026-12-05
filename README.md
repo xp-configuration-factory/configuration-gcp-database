@@ -60,7 +60,7 @@ The SQLInstance API supports the following parameters:
 - `storageGB`: Storage size in GB
 - `region`: GCP region for deployment
 - `networkRef.id`: Reference to the network from configuration-gcp-network
-- `passwordSecretRef`: Reference to Kubernetes secret containing database password (namespace inferred from resource namespace in v2)
+- `passwordSecretRef`: Reference to Kubernetes secret containing database password (the Secret is read from the resource's namespace; `namespace` is ignored)
 - `managementPolicies`: Resource management policies (default: `["*"]` which includes all operations; use `["Create", "Observe", "Update", "LateInitialize"]` to orphan resources)
 - `providerConfigName`: Crossplane ProviderConfig name
 
@@ -76,7 +76,7 @@ This configuration was migrated to Crossplane v2 on January 21, 2026. Key change
 - **managementPolicies**: Replaced `deletionPolicy` string field with `managementPolicies` array
   - v1: `deletionPolicy: Delete`
   - v2: `managementPolicies: ["*"]`
-- **Secret References**: The `namespace` field is now optional in `passwordSecretRef` (inferred from resource namespace)
+- **Secret References**: The `namespace` field in `passwordSecretRef` is ignored; the Secret is read from the resource's namespace
 - **Connection Secrets**: Uses manual Secret composition instead of CompositeConnectionDetails
   - Connection secrets are now created as Kubernetes Secret resources with base64-encoded data
   - Secret name format: `{xr-name}-connection`
