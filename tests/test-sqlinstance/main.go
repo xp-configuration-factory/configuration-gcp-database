@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/yaml"
@@ -44,6 +45,7 @@ func main() {
 			postgresXR(),
 			user("test-postgres-instance", "postgresqlsecret", "-gcp-postgres-user"),
 		),
+		deletionOrderingTest("test-postgres-instance"),
 	}
 	if len(tests) == 0 { // an empty items list is not an error to up: the run just has fewer tests
 		fmt.Fprintln(os.Stderr, "no tests generated")
@@ -236,6 +238,88 @@ func observedInstance(name string) sqlv1beta1.DatabaseInstance {
 		},
 		Status: &sqlv1beta1.DatabaseInstanceStatus{
 			AtProvider: &sqlv1beta1.DatabaseInstanceStatusAtProvider{PrivateIPAddress: ptr.To("10.205.0.2")},
+		},
+	}
+}
+
+// observedMeta is the metadata of an observed resource of the XR xr: Crossplane names it after the XR
+// and the composition resource name, and the Usages refer to it by that name.
+func observedMeta(xr, resName string) *metav1.ObjectMeta {
+	return &metav1.ObjectMeta{
+		Name:        ptr.To(observedName(xr, resName)),
+		Namespace:   ptr.To("default"),
+		Annotations: &map[string]string{crn: resName},
+	}
+}
+
+func observedName(xr, resName string) string {
+	return xr + "-" + strings.ToLower(resName)
+}
+
+// deletionOrderingTest shows that once the instance, the user and the database are observed, the
+// instance is guarded by a Usage per dependent, so it is deleted last. Each observed resource has
+// its own name, so each reference is shown to point at the right resource.
+func deletionOrderingTest(xr string) metav1alpha1.CompositionTest {
+	observed := []any{
+		sqlv1beta1.DatabaseInstance{
+			APIVersion: ptr.To(sqlv1beta1.DatabaseInstanceAPIVersionsqlGcpMUpboundIoV1Beta1),
+			Kind:       ptr.To(sqlv1beta1.DatabaseInstanceKindDatabaseInstance),
+			Metadata:   observedMeta(xr, "DBInstance"),
+			Spec: &sqlv1beta1.DatabaseInstanceSpec{
+				ForProvider: &sqlv1beta1.DatabaseInstanceSpecForProvider{Region: ptr.To("us-west2")},
+			},
+			Status: &sqlv1beta1.DatabaseInstanceStatus{
+				AtProvider: &sqlv1beta1.DatabaseInstanceStatusAtProvider{PrivateIPAddress: ptr.To("10.205.0.2")},
+			},
+		},
+		sqlv1beta1.User{
+			APIVersion: ptr.To(sqlv1beta1.UserAPIVersionsqlGcpMUpboundIoV1Beta1),
+			Kind:       ptr.To(sqlv1beta1.UserKindUser),
+			Metadata:   observedMeta(xr, "DatabaseUser"),
+			Spec: &sqlv1beta1.UserSpec{
+				ForProvider: &sqlv1beta1.UserSpecForProvider{
+					InstanceSelector: &sqlv1beta1.UserSpecForProviderInstanceSelector{MatchControllerRef: ptr.To(true)},
+				},
+			},
+		},
+		sqlv1beta1.Database{
+			APIVersion: ptr.To(sqlv1beta1.DatabaseAPIVersionsqlGcpMUpboundIoV1Beta1),
+			Kind:       ptr.To(sqlv1beta1.DatabaseKindDatabase),
+			Metadata:   observedMeta(xr, "UpboundDatabase"),
+			Spec: &sqlv1beta1.DatabaseSpec{
+				ForProvider: &sqlv1beta1.DatabaseSpecForProvider{
+					InstanceSelector: &sqlv1beta1.DatabaseSpecForProviderInstanceSelector{MatchControllerRef: ptr.To(true)},
+				},
+			},
+		},
+	}
+	var asserts []any
+	for _, by := range []struct{ resName, kind string }{{"DatabaseUser", "User"}, {"UpboundDatabase", "Database"}} {
+		asserts = append(asserts, usage(xr, by.resName, by.kind))
+	}
+	return compositionTest("deletion-ordering-usages", "examples/postgres-xr.yaml", observed, asserts...)
+}
+
+// usage is the Usage that keeps the instance until the resource resName of kind is deleted; the
+// whole spec is asserted so no field can go missing.
+func usage(xr, resName, kind string) map[string]any {
+	return map[string]any{
+		"apiVersion": "protection.crossplane.io/v1beta1",
+		"kind":       "Usage",
+		"metadata":   map[string]any{"annotations": map[string]any{crn: "usage-DBInstance-by-" + resName}},
+		"spec": map[string]any{
+			"replayDeletion": true,
+			"reason":         "DBInstance must stay until " + resName + " is deleted",
+			"of": map[string]any{
+				"apiVersion":  "sql.gcp.m.upbound.io/v1beta1",
+				"kind":        "DatabaseInstance",
+				"resourceRef": map[string]any{"name": observedName(xr, "DBInstance")},
+			},
+			"by": map[string]any{
+				"apiVersion":  "sql.gcp.m.upbound.io/v1beta1",
+				"kind":        kind,
+				"resourceRef": map[string]any{"name": observedName(xr, resName)},
+			},
 		},
 	}
 }

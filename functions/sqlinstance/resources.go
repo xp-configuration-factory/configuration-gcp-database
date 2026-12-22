@@ -3,6 +3,9 @@ package main
 import (
 	"k8s.io/utils/ptr"
 
+	"github.com/crossplane/function-sdk-go/resource"
+	"github.com/crossplane/function-sdk-go/resource/composed"
+
 	metacorev1 "dev.upbound.io/models/io/k8s/core/meta/v1"
 	corev1 "dev.upbound.io/models/io/k8s/core/v1"
 	metav1 "dev.upbound.io/models/io/k8s/meta/v1"
@@ -181,5 +184,34 @@ func connectionSecret(p *parameters, data map[string][]byte) *corev1.Secret {
 		Metadata:   meta,
 		Type:       ptr.To(connectionSecretType),
 		Data:       &data,
+	}
+}
+
+// usageName is the composition resource name of the Usage that keeps the
+// instance until by is deleted.
+func usageName(by resource.Name) resource.Name {
+	return resource.Name("usage-" + keyDBInstance + "-by-" + string(by))
+}
+
+// usage keeps the observed instance until the observed resource that depends on
+// it is deleted. It has no generated model, so it is a plain map.
+func usage(of, by *composed.Unstructured, byName resource.Name) map[string]any {
+	return map[string]any{
+		"apiVersion": "protection.crossplane.io/v1beta1",
+		"kind":       "Usage",
+		"spec": map[string]any{
+			"replayDeletion": true,
+			"reason":         keyDBInstance + " must stay until " + string(byName) + " is deleted",
+			"of": map[string]any{
+				"apiVersion":  of.GetAPIVersion(),
+				"kind":        of.GetKind(),
+				"resourceRef": map[string]any{"name": of.GetName()},
+			},
+			"by": map[string]any{
+				"apiVersion":  by.GetAPIVersion(),
+				"kind":        by.GetKind(),
+				"resourceRef": map[string]any{"name": by.GetName()},
+			},
+		},
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 
 	"github.com/crossplane/function-sdk-go/logging"
 	fnv1 "github.com/crossplane/function-sdk-go/proto/v1"
@@ -87,7 +88,7 @@ func TestComposedSet(t *testing.T) {
 		"InstanceRunning":    {map[string]*fnv1.Resource{"DBInstance": obs(instanceRunning)}, append([]string{"DatabaseUser", "UpboundDatabase"}, base...)},
 		"UserKept":           {map[string]*fnv1.Resource{"DatabaseUser": obs(anyResource)}, append([]string{"DatabaseUser"}, base...)},
 		"DatabaseKept":       {map[string]*fnv1.Resource{"UpboundDatabase": obs(anyResource)}, append([]string{"UpboundDatabase"}, base...)},
-		"InstanceNotRunning": {map[string]*fnv1.Resource{"DBInstance": obs(instanceCreating), "DatabaseUser": obs(anyResource)}, append([]string{"DatabaseUser"}, base...)},
+		"InstanceNotRunning": {map[string]*fnv1.Resource{"DBInstance": obs(instanceCreating), "DatabaseUser": obs(anyResource)}, append([]string{"DatabaseUser", "usage-DBInstance-by-DatabaseUser"}, base...)},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -336,6 +337,75 @@ func TestMissingParameters(t *testing.T) {
 			}
 			if n := len(rsp.GetDesired().GetResources()); n != 0 {
 				t.Errorf("desired resources: want none, got %d", n)
+			}
+		})
+	}
+}
+
+func TestDeletionOrderingUsages(t *testing.T) {
+	named := func(kind, name string) *fnv1.Resource {
+		return obs(`{"apiVersion":"sql.gcp.m.upbound.io/v1beta1","kind":"` + kind + `","metadata":{"name":"` + name + `"}}`)
+	}
+	instance := obs(`{"apiVersion":"sql.gcp.m.upbound.io/v1beta1","kind":"DatabaseInstance","metadata":{"name":"db-instance"},"status":{"atProvider":{"privateIpAddress":"10.205.0.2"}}}`)
+	user := named("User", "db-user")
+	database := named("Database", "db-database")
+	usage := func(byName, byKind, by string) map[string]any {
+		return map[string]any{
+			"apiVersion": "protection.crossplane.io/v1beta1", "kind": "Usage",
+			"spec": map[string]any{
+				"replayDeletion": true,
+				"reason":         "DBInstance must stay until " + byName + " is deleted",
+				"of": map[string]any{
+					"apiVersion": "sql.gcp.m.upbound.io/v1beta1", "kind": "DatabaseInstance",
+					"resourceRef": map[string]any{"name": "db-instance"},
+				},
+				"by": map[string]any{
+					"apiVersion": "sql.gcp.m.upbound.io/v1beta1", "kind": byKind,
+					"resourceRef": map[string]any{"name": by},
+				},
+			},
+		}
+	}
+	userUsage := usage("DatabaseUser", "User", "db-user")
+	databaseUsage := usage("UpboundDatabase", "Database", "db-database")
+
+	cases := map[string]struct {
+		observed map[string]*fnv1.Resource
+		want     map[string]map[string]any
+	}{
+		"NothingObserved":           {nil, nil},
+		"InstanceOnly":              {map[string]*fnv1.Resource{"DBInstance": instance}, nil},
+		"DependentsWithoutInstance": {map[string]*fnv1.Resource{"DatabaseUser": user, "UpboundDatabase": database}, nil},
+		"InstanceAndUser": {
+			map[string]*fnv1.Resource{"DBInstance": instance, "DatabaseUser": user},
+			map[string]map[string]any{"usage-DBInstance-by-DatabaseUser": userUsage},
+		},
+		"InstanceAndDatabase": {
+			map[string]*fnv1.Resource{"DBInstance": instance, "UpboundDatabase": database},
+			map[string]map[string]any{"usage-DBInstance-by-UpboundDatabase": databaseUsage},
+		},
+		"All": {
+			map[string]*fnv1.Resource{"DBInstance": instance, "DatabaseUser": user, "UpboundDatabase": database},
+			map[string]map[string]any{
+				"usage-DBInstance-by-DatabaseUser":    userUsage,
+				"usage-DBInstance-by-UpboundDatabase": databaseUsage,
+			},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			rsp := run(t, xrJSON(testUID, fullParams), tc.observed)
+			if f := fatals(rsp); len(f) != 0 {
+				t.Fatalf("fatal results: %q", f)
+			}
+			got := map[string]map[string]any{}
+			for n, r := range rsp.GetDesired().GetResources() {
+				if r.GetResource().AsMap()["kind"] == "Usage" {
+					got[n] = r.GetResource().AsMap()
+				}
+			}
+			if diff := cmp.Diff(tc.want, got, cmpopts.EquateEmpty()); diff != "" {
+				t.Errorf("usages -want, +got:\n%s", diff)
 			}
 		})
 	}

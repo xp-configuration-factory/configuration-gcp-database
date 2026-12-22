@@ -95,6 +95,16 @@ func (f *Function) RunFunction(_ context.Context, req *fnv1.RunFunctionRequest) 
 	}
 	models[keyConnectionSecret] = connectionSecret(p, data)
 
+	// A Database or User can't observe, and so can't finish deleting, once its
+	// instance is gone: keep the instance until both are deleted.
+	if instanceObserved {
+		for _, by := range []resource.Name{keyDatabaseUser, keyUpboundDatabase} {
+			if user, ok := observed[by]; ok {
+				models[usageName(by)] = usage(instance.Resource, user.Resource, by)
+			}
+		}
+	}
+
 	for name, model := range models {
 		c := composed.New()
 		if err := convertViaJSON(c, model); err != nil {
