@@ -16,7 +16,7 @@ In this specific configuration, the API contains:
 
 - **a [GCP SQL Database](/apis/sqlinstances/definition.yaml) custom resource type.**
 - **Composition:** Configured in [/apis/sqlinstances/composition.yaml](/apis/sqlinstances/composition.yaml)
-- **Embedded Function:** The Composition logic is encapsulated within [embedded function](/functions/sqlinstance/main.k)
+- **Embedded Function:** The Composition logic is encapsulated within [embedded function](/functions/sqlinstance/fn.go)
 
 ## Features
 
